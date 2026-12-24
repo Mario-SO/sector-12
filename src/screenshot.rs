@@ -11,16 +11,16 @@ use crate::career::Effects;
 use crate::game::{BossKind, Card, Delivery, Intruder, Kind, Phase};
 use crate::view::{Console, Screen};
 
-type Result<T = ()> = std::result::Result<T, Box<dyn std::error::Error>>;
+pub type Result<T = ()> = std::result::Result<T, Box<dyn std::error::Error>>;
 
-struct Player {
-    cx: HeadlessAppContext,
-    window: WindowHandle<Console>,
+pub struct Player {
+    pub cx: HeadlessAppContext,
+    pub window: WindowHandle<Console>,
     folder: String,
 }
 
 impl Player {
-    fn press(&mut self, keys: &'static str) -> Result {
+    pub fn press(&mut self, keys: &'static str) -> Result {
         for key in keys.split(' ') {
             let key = Keystroke::parse(key)?;
             self.cx.update_window(self.window.into(), |_, window, cx| {
@@ -32,7 +32,7 @@ impl Player {
     }
 
     /// Let the game run on its own timer.
-    fn wait(&mut self, seconds: f64) {
+    pub fn wait(&mut self, seconds: f64) {
         for _ in 0..(seconds * 60.0) as usize {
             self.cx.advance_clock(Duration::from_millis(17));
             self.cx.run_until_parked();
@@ -40,7 +40,7 @@ impl Player {
     }
 
     /// Let the bot fly the run for a while.
-    fn fly(&mut self, seconds: f64) -> Result {
+    pub fn fly(&mut self, seconds: f64) -> Result {
         let mut pilot = crate::pilot::Pilot::new(0.3, 20);
         for _ in 0..(seconds * 10.0) as usize {
             self.look(|it| pilot.play(&mut it.game, 0.1))?;
@@ -49,7 +49,7 @@ impl Player {
         Ok(())
     }
 
-    fn look<T>(&mut self, look: impl FnOnce(&mut Console) -> T) -> Result<T> {
+    pub fn look<T>(&mut self, look: impl FnOnce(&mut Console) -> T) -> Result<T> {
         Ok(self.window.update(&mut self.cx, |console, _, cx| {
             cx.notify();
             look(console)
@@ -68,25 +68,32 @@ impl Player {
     }
 }
 
+impl Player {
+    /// The game in a window that is not on any screen, always with the same luck.
+    pub fn open(folder: &str) -> Result<Self> {
+        crate::crt::install();
+        let text = gpui_platform::current_platform(true).text_system();
+        let mut cx = HeadlessAppContext::with_platform(text, Arc::new(()), || {
+            gpui_platform::current_headless_renderer()
+        });
+        cx.update(|cx| {
+            totemui::init(cx);
+            cx.clear_key_bindings();
+        });
+        let [side, chin] = crate::view::CASING;
+        let room = size(px(1120.0 + 2.0 * side), px(820.0 + 2.0 * side + chin));
+        let window = cx.open_window(room, |window, cx| {
+            cx.new(|cx| Console::new(None, window, cx))
+        })?;
+        cx.simulate_window_scale_factor_change(window.into(), 2.0);
+        let folder = folder.into();
+        fastrand::seed(7);
+        Ok(Self { cx, window, folder })
+    }
+}
+
 pub fn draw(folder: &str) -> Result {
-    crate::crt::install();
-    let text = gpui_platform::current_platform(true).text_system();
-    let mut cx = HeadlessAppContext::with_platform(text, Arc::new(()), || {
-        gpui_platform::current_headless_renderer()
-    });
-    cx.update(|cx| {
-        totemui::init(cx);
-        cx.clear_key_bindings();
-    });
-    let [side, chin] = crate::view::CASING;
-    let room = size(px(1120.0 + 2.0 * side), px(820.0 + 2.0 * side + chin));
-    let window = cx.open_window(room, |window, cx| {
-        cx.new(|cx| Console::new(None, window, cx))
-    })?;
-    cx.simulate_window_scale_factor_change(window.into(), 2.0);
-    let folder = folder.into();
-    let mut player = Player { cx, window, folder };
-    fastrand::seed(7);
+    let mut player = Player::open(folder)?;
     player.wait(0.75);
     player.shoot("0-power")?;
     player.wait(1.5);

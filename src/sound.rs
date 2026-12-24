@@ -162,8 +162,8 @@ enum Command {
 }
 
 pub struct Sound {
-    /// The sound stops when this is dropped.
-    _stream: Stream,
+    /// The sound stops when this is dropped. A recording has none.
+    _stream: Option<Stream>,
     commands: Producer<Command>,
     music: Music,
 }
@@ -174,16 +174,11 @@ impl Sound {
         let supported = device.default_output_config().ok()?;
         let config = supported.config();
         let (commands, queue) = RingBuffer::new(QUEUE);
-        let synth = Synth {
+        let synth = Synth::new(
             queue,
-            voices: [None; VOICES],
-            rate: config.sample_rate as f32,
-            channels: usize::from(config.channels),
-            noise: 0x2545_F491,
-            music: Music::default(),
-            sixteenth: 0.0,
-            place: 0,
-        };
+            config.sample_rate as f32,
+            usize::from(config.channels),
+        );
         let stream = match supported.sample_format() {
             SampleFormat::F32 => synth.play::<f32>(&device, config),
             SampleFormat::F64 => synth.play::<f64>(&device, config),
@@ -195,10 +190,22 @@ impl Sound {
             _ => None,
         }?;
         Some(Self {
-            _stream: stream,
+            _stream: Some(stream),
             commands,
             music: Music::default(),
         })
+    }
+
+    /// Sound for a film, and what to take its samples from.
+    #[cfg(feature = "screenshot")]
+    pub fn record() -> (Self, Recording) {
+        let (commands, queue) = RingBuffer::new(QUEUE);
+        let sound = Self {
+            _stream: None,
+            commands,
+            music: Music::default(),
+        };
+        (sound, Recording(Synth::new(queue, 48_000.0, 1)))
     }
 
     pub fn play(&mut self, event: Event) {
@@ -213,6 +220,17 @@ impl Sound {
         if music != self.music && self.commands.push(Command::Music(music)).is_ok() {
             self.music = music;
         }
+    }
+}
+
+/// Sound that nobody hears, at 48 kHz.
+#[cfg(feature = "screenshot")]
+pub struct Recording(Synth);
+
+#[cfg(feature = "screenshot")]
+impl Recording {
+    pub fn take(&mut self, buffer: &mut [f32]) {
+        self.0.fill(buffer);
     }
 }
 
@@ -241,6 +259,19 @@ struct Synth {
 const CHORDS: [[i32; 3]; 4] = [[0, 3, 7], [-4, 0, 3], [3, 7, 10], [-2, 2, 5]];
 
 impl Synth {
+    fn new(queue: Consumer<Command>, rate: f32, channels: usize) -> Self {
+        Self {
+            queue,
+            voices: [None; VOICES],
+            rate,
+            channels,
+            noise: 0x2545_F491,
+            music: Music::default(),
+            sixteenth: 0.0,
+            place: 0,
+        }
+    }
+
     fn start(&mut self, note: Note) {
         if let Some(slot) = self.voices.iter_mut().find(|slot| slot.is_none()) {
             *slot = Some(Voice {
@@ -362,16 +393,8 @@ mod tests {
 
     /// The loudest sample, and the mean power, of a few seconds of the band.
     fn listen(music: Music) -> (f32, f32) {
-        let mut synth = Synth {
-            queue: RingBuffer::new(1).1,
-            voices: [None; VOICES],
-            rate: 48_000.0,
-            channels: 1,
-            noise: 1,
-            music,
-            sixteenth: 0.0,
-            place: 0,
-        };
+        let mut synth = Synth::new(RingBuffer::new(1).1, 48_000.0, 1);
+        synth.music = music;
         let count = 48_000 * 8;
         let (mut peak, mut power) = (0f32, 0f32);
         for _ in 0..count {

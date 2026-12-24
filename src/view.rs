@@ -146,6 +146,14 @@ const TABLE_KEYS: [(&str, &str, Face); 3] = [
 ];
 
 impl Console {
+    /// Send the sound to a film instead of nowhere.
+    #[cfg(feature = "screenshot")]
+    pub fn record(&mut self) -> crate::sound::Recording {
+        let (sound, recording) = Sound::record();
+        self.sound = Some(sound);
+        recording
+    }
+
     /// A console at the first screen. Without a file it keeps nothing, and is silent.
     pub fn new(file: Option<PathBuf>, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let career = file.as_deref().map(Career::load).unwrap_or_default();

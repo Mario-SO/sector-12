@@ -9,6 +9,8 @@
 mod airport;
 mod career;
 mod crt;
+#[cfg(feature = "screenshot")]
+mod film;
 mod game;
 mod map;
 mod motion;
@@ -25,6 +27,11 @@ use crate::career::Career;
 use crate::view::Console;
 
 fn main() {
+    #[cfg(feature = "screenshot")]
+    if let [_, folder, clip] = &std::env::args().collect::<Vec<_>>()[..] {
+        film::shoot(folder, clip).expect("the clip should be filmed");
+        return;
+    }
     #[cfg(feature = "screenshot")]
     if let Some(folder) = std::env::args().nth(1) {
         screenshot::draw(&folder).expect("the pictures should be drawn");
