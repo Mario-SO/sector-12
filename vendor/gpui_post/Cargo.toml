@@ -1,0 +1,9 @@
+[package]
+name = "gpui_post"
+description = "A post-process over the finished frames of GPUI, for the renderers beside this crate."
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[lib]
+doctest = false

@@ -1,0 +1,97 @@
+# Tests and builds the game for macOS, Linux and Windows. The builds are at the bottom of each run's page.
+# Pushing a tag like v1.0.0 also puts them in a GitHub release.
+name: Build
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  mac:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: rustup toolchain install stable --profile minimal && rustup default stable
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo test --locked
+      - run: packaging/mac.sh
+      - uses: actions/upload-artifact@v7
+        with:
+          name: sector-12-mac
+          path: dist/sector-12-mac.zip
+          if-no-files-found: error
+
+  linux:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - run: rustup toolchain install stable --profile minimal --component clippy,rustfmt && rustup default stable
+      - name: Install what GPUI needs, and a Vulkan driver without a graphics card
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            pkg-config cmake clang libasound2-dev libxkbcommon-dev libxkbcommon-x11-dev \
+            libwayland-dev libx11-xcb-dev libfontconfig-dev libfreetype-dev \
+            mesa-vulkan-drivers libvulkan1 fonts-dejavu-core
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo fmt --check
+      - run: cargo clippy --locked --all-targets --features screenshot -- -D warnings
+      - run: cargo test --locked
+      - name: Play the game without a window
+        run: mkdir pictures && cargo run --locked --features screenshot -- pictures
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: pictures
+          path: pictures
+      - run: cargo build --release --locked
+      - run: |
+          mkdir -p dist/sector-12
+          cp target/release/sector-12 packaging/sector-12.desktop dist/sector-12/
+          cp packaging/icon.png dist/sector-12/sector-12.png
+          tar -czf dist/sector-12-linux.tar.gz -C dist sector-12
+      - uses: actions/upload-artifact@v7
+        with:
+          name: sector-12-linux
+          path: dist/sector-12-linux.tar.gz
+          if-no-files-found: error
+
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: rustup toolchain install stable --profile minimal; rustup default stable
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo test --locked
+      - run: cargo build --release --locked
+      - run: Compress-Archive target/release/sector-12.exe sector-12-windows.zip
+      - uses: actions/upload-artifact@v7
+        with:
+          name: sector-12-windows
+          path: sector-12-windows.zip
+          if-no-files-found: error
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [mac, linux, windows]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: sector-12-*
+          merge-multiple: true
+          path: dist
+      - run: gh release create "$GITHUB_REF_NAME" dist/* --repo "$GITHUB_REPOSITORY" --title "SECTOR 12 $GITHUB_REF_NAME" --generate-notes
+        env:
+          GH_TOKEN: ${{ github.token }}

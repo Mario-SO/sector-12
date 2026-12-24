@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=SECTOR 12
+Comment=An arcade air traffic control game
+Exec=sector-12
+Icon=sector-12
+Categories=Game;ArcadeGame;
+StartupWMClass=sector-12

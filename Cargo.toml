@@ -1,0 +1,39 @@
+[package]
+name = "sector-12"
+description = "An arcade air traffic control game, played on a TOTEMui console."
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.100"
+repository = "https://github.com/Mario-SO/sector-12"
+publish = false
+
+[features]
+# Draw a moment of the game to a file without a window. This pulls in GPUI's test platform.
+screenshot = ["dep:image", "gpui/test-support", "gpui_platform/test-support"]
+
+[dependencies]
+cpal = "0.18"
+fastrand = "2"
+gpui = "0.3.0"
+gpui_post = { path = "vendor/gpui_post" }
+gpui_platform = { version = "0.3.0", features = ["font-kit", "wayland", "x11"] }
+image = { version = "0.25", default-features = false, features = ["png"], optional = true }
+rtrb = "0.4"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+totemui = { git = "https://github.com/Mario-SO/totemui-rs", rev = "e1a94a7e3e350a2136209b358eaf44ee6dc3b49b" }
+
+[build-dependencies]
+embed-resource = "3"
+naga = { version = "31", features = ["hlsl-out", "msl-out", "wgsl-in"] }
+
+# These copies can run a shader over the finished frame, and draw larger. See vendor/README.md.
+[patch.crates-io]
+gpui = { path = "vendor/gpui" }
+gpui_platform_apple = { path = "vendor/gpui_platform_apple" }
+gpui_renderer_d3d11 = { path = "vendor/gpui_renderer_d3d11" }
+gpui_renderer_wgpu = { path = "vendor/gpui_renderer_wgpu" }
+
+# Unoptimized dependencies make drawing pixel art crawl.
+[profile.dev.package."*"]
+opt-level = 2

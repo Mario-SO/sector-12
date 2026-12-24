@@ -1,0 +1,4 @@
+target/
+dist/
+# Older versions of the game, kept on one machine.
+archive/
